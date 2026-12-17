@@ -1,0 +1,12 @@
+{
+  "name": "ciel-listen-gateway",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-10",
+  "workers_dev": true,
+  "durable_objects": {
+    "bindings": [{ "name": "CANVAS", "class_name": "CanvasShard" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CanvasShard"] }],
+  "routes": [{ "pattern": "listen.ciel.party", "custom_domain": true }],
+  "vars": { "UPSTREAM": "https://ciel-listen-together.onrender.com" }
+}

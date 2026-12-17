@@ -1,15 +1,21 @@
 # Ciel Backend
 
-The Go service provides Listen Together, accounts, device codes, presence, and the Canvas API.
+The Go service provides Listen Together, accounts, device codes, presence, and an optional Canvas API. The live Canvas API is served by the Cloudflare gateway in `edge/`.
 
 ## Development
 
 Run `go build ./...`, `go vet ./...`, and `go test ./...` with the Go version in `go.mod`.
 The service listens on `PORT` (default 8000). Canvas returns 503 until R2 is configured.
 
-## Canvas storage
+## Live Cloudflare gateway
 
-Create a private Cloudflare R2 bucket and an R2 API token scoped to read and write that bucket. Set these environment variables on the backend host.
+The `ciel-listen-gateway` Worker serves `listen.ciel.party`. It handles Canvas requests with SQLite-backed Durable Objects and forwards other requests to the existing Render service. Canvas videos and metadata are stored together in 16 shards. Replacements and deletions require the maintainer code.
+
+From `edge/`, run `npm ci`, then `npm run deploy`. Set the Worker secret with `npx wrangler secret put CANVAS_MAINTAINER_CODE`. Keep the code out of source control. The Worker configuration includes the custom domain and storage migration.
+
+## Optional Go R2 storage
+
+The Go implementation can use R2 when that product is enabled. The gateway currently handles Canvas traffic before it reaches Go. To use the Go implementation, configure routing accordingly, create a private R2 bucket and a bucket-scoped read/write token, and set these environment variables on the backend host.
 
 | Variable | Value |
 | --- | --- |
@@ -43,5 +49,6 @@ A successful response contains `replaced`, `kind`, `id`, and `url`. New entries 
 - `GET /canvas.json` returns `items` and, when more results are available, `next_cursor`. Pass that value as the `cursor` query parameter to continue. The optional `limit` is 1–100.
 - Each item contains `kind`, `id`, `title`, `song`, `artist`, `album`, and `url`. Display fields may be empty when the uploader omitted metadata.
 - `GET /canvas/{kind}/{id}.mp4` serves the video. Range requests and `If-None-Match` are supported. `HEAD` returns object headers.
+- The Cloudflare gateway also supports `DELETE /canvas/{kind}/{id}.mp4` with the maintainer code in the `Authorization: Bearer` header.
 
 Kinds are `song`, `artist`, `album`, and `playlist`. The target ID is derived from the submitted link. Clients can use the target URL directly when they know the ID. Ciel clients must be configured to use this API for community canvases.

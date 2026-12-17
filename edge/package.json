@@ -1,0 +1,12 @@
+{
+  "name": "ciel-listen-gateway",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --local",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "4.175.0"
+  }
+}
