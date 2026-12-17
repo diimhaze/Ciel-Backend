@@ -19,6 +19,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	"app.ciel.haze/backend/accounts"
+	"app.ciel.haze/backend/canvas"
 	"app.ciel.haze/backend/clock"
 	"app.ciel.haze/backend/codes"
 	"app.ciel.haze/backend/config"
@@ -54,6 +55,32 @@ func main() {
 
 	mux.HandleFunc("GET /{$}", handleRoot)
 	mux.HandleFunc("GET /healthz", handleHealthz)
+	canvasHandler := canvas.NewFromEnv()
+	canvasLimiter := newIPRateLimiter(time.Minute, 6, config.RateLimitMaxEntries)
+	canvasManifestLimiter := newIPRateLimiter(time.Minute, 12, config.RateLimitMaxEntries)
+	canvasManifestSlots := make(chan struct{}, 2)
+	mux.HandleFunc("POST /canvas", func(w http.ResponseWriter, r *http.Request) {
+		if !canvasLimiter.Allow(clientIP(r)) {
+			jsonError(w, http.StatusTooManyRequests, "rate_limited", "Too many canvas uploads. Try again later.")
+			return
+		}
+		canvasHandler.Upload(w, r)
+	})
+	mux.HandleFunc("GET /canvas.json", func(w http.ResponseWriter, r *http.Request) {
+		if !canvasManifestLimiter.Allow(clientIP(r)) {
+			jsonError(w, http.StatusTooManyRequests, "rate_limited", "Too many canvas requests. Try again later.")
+			return
+		}
+		select {
+		case canvasManifestSlots <- struct{}{}:
+			defer func() { <-canvasManifestSlots }()
+		default:
+			jsonError(w, http.StatusTooManyRequests, "rate_limited", "Too many simultaneous canvas requests.")
+			return
+		}
+		canvasHandler.Manifest(w, r)
+	})
+	mux.HandleFunc("GET /canvas/{kind}/{file}", canvasHandler.Video)
 	mux.HandleFunc("GET /api/time", handleTime)
 	mux.HandleFunc("POST /api/parties", handleCreateParty)
 	mux.HandleFunc("POST /api/parties/{code}/join", handleJoinParty)
@@ -71,7 +98,7 @@ func main() {
 
 	mux.HandleFunc("GET /ws/parties/{code}", handleWebSocket)
 
-	handler := corsMiddleware(mux)
+	handler := canvas.CORS(corsMiddleware(mux))
 
 	addr := fmt.Sprintf("0.0.0.0:%d", config.Port)
 	log.Printf("Ciel Listen Together (Go) starting on %s...", addr)

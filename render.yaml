@@ -33,3 +33,15 @@ services:
         sync: false
       - key: DISCORD_CLIENT_SECRET
         sync: false
+      - key: CANVAS_R2_ACCOUNT_ID
+        sync: false
+      - key: CANVAS_R2_BUCKET
+        sync: false
+      - key: CANVAS_R2_ACCESS_KEY_ID
+        sync: false
+      - key: CANVAS_R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: CANVAS_MAINTAINER_CODE
+        sync: false
+      - key: CANVAS_PUBLIC_ORIGIN
+        value: https://listen.ciel.party
