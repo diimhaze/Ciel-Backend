@@ -3,6 +3,8 @@ import { DurableObject } from "cloudflare:workers";
 const MAX = 10 * 1024 * 1024;
 const CHUNK = 1024 * 1024;
 const ORIGIN = "https://canvas.ciel.party";
+const FALLBACK_ORIGIN = "https://ciel-canvas.dimmhaze.workers.dev";
+const allowedOrigin = origin => origin === ORIGIN || origin === FALLBACK_ORIGIN;
 const PUBLIC = "https://listen.ciel.party";
 const KINDS = new Set(["song", "artist", "album", "playlist"]);
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -81,13 +83,13 @@ function stub(env, n) { return env.CANVAS.getByName("canvas-" + n); }
 function json(data, status = 200) {
   return Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
 }
-function cors(response, upload = false) {
+function cors(response, uploadOrigin = null) {
   const h = new Headers(response.headers);
-  h.set("Access-Control-Allow-Origin", upload ? ORIGIN : "*");
-  h.set("Access-Control-Allow-Methods", upload ? "POST, OPTIONS" : "GET, HEAD, OPTIONS");
-  h.set("Access-Control-Allow-Headers", upload ? "Content-Type" : "Range, If-None-Match");
+  h.set("Access-Control-Allow-Origin", uploadOrigin || "*");
+  h.set("Access-Control-Allow-Methods", uploadOrigin ? "POST, OPTIONS" : "GET, HEAD, OPTIONS");
+  h.set("Access-Control-Allow-Headers", uploadOrigin ? "Content-Type" : "Range, If-None-Match");
   h.set("Access-Control-Expose-Headers", "ETag, Content-Range, Accept-Ranges");
-  if (upload) h.append("Vary", "Origin");
+  if (uploadOrigin) h.append("Vary", "Origin");
   return new Response(response.body, { status: response.status, headers: h });
 }
 async function readLimited(request, max) {
@@ -204,7 +206,7 @@ async function rate(request, env, type, limit) {
 }
 async function upload(request, env) {
   const origin = request.headers.get("Origin");
-  if (origin && origin !== ORIGIN) return json({ error: "Origin is not allowed." }, 403);
+  if (origin && !allowedOrigin(origin)) return json({ error: "Origin is not allowed." }, 403);
   if (request.method === "OPTIONS") return new Response(null, { status: 204 });
   if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
   if (!await rate(request, env, "upload", 6)) return json({ error: "Too many uploads. Try again later." }, 429);
@@ -301,10 +303,11 @@ export default {
         response = json({ error: "Method not allowed." }, 405);
       else if (u.pathname === "/canvas.json") response = await manifest(request, env);
       else response = await video(request, env, u.pathname);
-      return cors(response, isUpload && (!request.headers.get("Origin") || request.headers.get("Origin") === ORIGIN));
+      const origin = request.headers.get("Origin");
+      return cors(response, isUpload ? (allowedOrigin(origin) ? origin : ORIGIN) : null);
     } catch (e) {
       console.error("Canvas request failed", e instanceof Error ? e.message : "unknown error");
-      return cors(json({ error: "Canvas is temporarily unavailable." }, 503), isUpload);
+      return cors(json({ error: "Canvas is temporarily unavailable." }, 503), isUpload ? ORIGIN : null);
     }
   },
 };
