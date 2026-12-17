@@ -7,4 +7,4 @@ fi
 git -C "$SRC" fetch --depth 1 origin main
 git -C "$SRC" reset --hard FETCH_HEAD
 echo "deploying $(git -C "$SRC" log -1 --format='%h %s')"
-DOMAIN="$(cat /etc/ciel-domain)" bash "$SRC/server/deploy/setup.sh"
+DOMAIN="$(cat /etc/ciel-domain)" bash "$SRC/deploy/setup.sh"

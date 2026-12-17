@@ -4,7 +4,6 @@ services:
     runtime: go
     plan: free
     region: singapore
-    rootDir: server
     buildCommand: go build -o server .
     startCommand: ./server
     healthCheckPath: /healthz
