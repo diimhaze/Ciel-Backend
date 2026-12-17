@@ -76,14 +76,12 @@ func TestTrackerCountsAndExpiry(t *testing.T) {
 	tr.Ping(a, Android, 0)
 	tr.Ping(b, Android, 2*minute)
 	tr.Ping(c, PC, 3*minute)
-	// Pinging again must not count the same install twice.
 	tr.Ping(a, Android, 4*minute)
 	tr.Sweep(5 * minute)
 	if got := tr.Counts(); got.Online != 3 || got.Android != 2 || got.PC != 1 {
 		t.Fatalf("got %+v, want 3 online (2 android, 1 pc)", got)
 	}
 
-	// b last pinged at minute 2; at minute 8.5 it is past its 6-minute window.
 	tr.Sweep(8*minute + minute/2)
 	if got := tr.Counts(); got.Online != 2 || got.Android != 1 || got.PC != 1 {
 		t.Fatalf("got %+v, want b expired", got)
@@ -104,13 +102,11 @@ func TestTrackerCap(t *testing.T) {
 	tr.Ping(a, Android, 0)
 	tr.Ping(b, PC, 0)
 	tr.Ping(c, PC, 0)
-	// A known install can still refresh while the tracker is full.
 	tr.Ping(a, Android, 30_000)
 	tr.Sweep(30_000)
 	if got := tr.Counts(); got.Online != 2 {
 		t.Fatalf("got %d online, want cap of 2", got.Online)
 	}
-	// Once b expires there is room again.
 	tr.Sweep(70_000)
 	tr.Ping(c, PC, 70_000)
 	tr.Sweep(70_000)

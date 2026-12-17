@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Pulls main and rebuilds. The GitHub deploy key is pinned to this script
-# (forced command), so a leaked key can do nothing but redeploy main.
 set -euo pipefail
 SRC=/opt/ciel-src
 if [ ! -d "$SRC/.git" ]; then

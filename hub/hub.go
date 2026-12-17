@@ -7,7 +7,6 @@ import (
 	"github.com/gorilla/websocket"
 )
 
-// SafeConn wraps *websocket.Conn with a mutex to prevent concurrent write panic.
 type SafeConn struct {
 	mu   sync.Mutex
 	conn *websocket.Conn
@@ -30,10 +29,9 @@ func (s *SafeConn) Close() error {
 	return s.conn.Close()
 }
 
-// Hub coordinates active WebSocket connections across rooms.
 type Hub struct {
 	mu      sync.RWMutex
-	sockets map[string]map[string]*SafeConn // code -> memberId -> SafeConn
+	sockets map[string]map[string]*SafeConn
 }
 
 func NewHub() *Hub {
@@ -54,7 +52,6 @@ func (h *Hub) Attach(code, memberId string, conn *websocket.Conn) *SafeConn {
 	room[memberId] = sc
 	h.mu.Unlock()
 
-	// Close previous connection outside lock so it doesn't stall other parties
 	if prev != nil && prev != sc {
 		_ = prev.Close()
 	}
@@ -158,7 +155,6 @@ func (h *Hub) Broadcast(code string, payload interface{}, skipMemberId string) {
 	}
 	h.mu.RUnlock()
 
-	// Concurrently write to all targets so one slow mobile network does not delay others
 	var wg sync.WaitGroup
 	for _, sc := range targets {
 		wg.Add(1)

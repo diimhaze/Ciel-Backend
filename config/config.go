@@ -63,8 +63,6 @@ func getOrigin(key string) string {
 	return val
 }
 
-// IsAllowedOrigin deliberately does not support a wildcard. Browser clients
-// must be explicitly named; native clients send no Origin header.
 func IsAllowedOrigin(origin string) bool {
 	for _, allowed := range AllowedOrigins {
 		if origin == allowed {
@@ -84,24 +82,19 @@ var (
 	ControlRatePerSecond = float64(getInt("JAM_CONTROL_RATE_PER_SECOND", 25))
 	MaxUpcomingQueue     = getInt("JAM_MAX_UPCOMING_QUEUE", 25)
 	MaxQueueLength       = getInt("JAM_MAX_QUEUE_LENGTH", 1+MaxUpcomingQueue)
-	// Render Free has 0.1 CPU. Fifty rooms (at most 250 sockets) is a safe
-	// starting ceiling; raise it only after measuring CPU and memory usage.
-	MaxParties          = getInt("JAM_MAX_PARTIES", 50)
-	CreateRatePerMinute = getInt("JAM_CREATE_RATE_PER_MINUTE", 2)
-	RateLimitMaxEntries = getInt("JAM_RATE_LIMIT_MAX_ENTRIES", 10000)
-	RequestMaxBytes     = int64(getInt("JAM_REQUEST_MAX_BYTES", 16*1024))
-	WebSocketMaxBytes   = int64(getInt("JAM_WEBSOCKET_MAX_BYTES", 16*1024))
-	ConnectionIdleMs    = int64(getInt("JAM_CONNECTION_IDLE_MS", 15*60*1000))
-	FrameRatePerSecond  = float64(getInt("JAM_FRAME_RATE_PER_SECOND", 30))
-	AllowedOrigins      = getCSV("JAM_ALLOWED_ORIGINS", "")
-	TrustProxy          = getBool("JAM_TRUST_PROXY", false)
-	PublicOrigin        = getOrigin("JAM_PUBLIC_ORIGIN")
-	Port                = getInt("PORT", 8000)
+	MaxParties           = getInt("JAM_MAX_PARTIES", 50)
+	CreateRatePerMinute  = getInt("JAM_CREATE_RATE_PER_MINUTE", 2)
+	RateLimitMaxEntries  = getInt("JAM_RATE_LIMIT_MAX_ENTRIES", 10000)
+	RequestMaxBytes      = int64(getInt("JAM_REQUEST_MAX_BYTES", 16*1024))
+	WebSocketMaxBytes    = int64(getInt("JAM_WEBSOCKET_MAX_BYTES", 16*1024))
+	ConnectionIdleMs     = int64(getInt("JAM_CONNECTION_IDLE_MS", 15*60*1000))
+	FrameRatePerSecond   = float64(getInt("JAM_FRAME_RATE_PER_SECOND", 30))
+	AllowedOrigins       = getCSV("JAM_ALLOWED_ORIGINS", "")
+	TrustProxy           = getBool("JAM_TRUST_PROXY", false)
+	PublicOrigin         = getOrigin("JAM_PUBLIC_ORIGIN")
+	Port                 = getInt("PORT", 8000)
 )
 
-// Open-app heartbeats. The interval is handed back on every ping, so it can be
-// raised here under load without an app update. An install stays counted for
-// one interval plus the grace period after its last ping.
 var (
 	PresenceIntervalSec     = getInt("JAM_PRESENCE_INTERVAL_SEC", 300)
 	PresenceGraceSec        = getInt("JAM_PRESENCE_GRACE_SEC", 90)
@@ -110,9 +103,6 @@ var (
 	PresenceRateLimitMaxIPs = getInt("JAM_PRESENCE_RATE_LIMIT_MAX_IPS", 100000)
 )
 
-// Ciel accounts (see accounts/). Off unless CIEL_ACCOUNTS_DB names a SQLite
-// file on a persistent disk. A provider is offered only when both its client
-// ID and secret are set; secrets come from the environment, never the repo.
 var (
 	AccountsDB          = strings.TrimSpace(os.Getenv("CIEL_ACCOUNTS_DB"))
 	GoogleClientID      = strings.TrimSpace(os.Getenv("GOOGLE_CLIENT_ID"))

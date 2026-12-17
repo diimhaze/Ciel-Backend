@@ -42,9 +42,6 @@ func TestPartyCreationAndJoin(t *testing.T) {
 		t.Errorf("First member should be host")
 	}
 
-	// Re-join with the same device id and its token returns the same member. The
-	// token deliberately stays put: rotating it would make a retry after a lost
-	// response fail with the token the client still holds.
 	oldToken := m1.Token
 	m1Again, err := p.Join("user1", "device1", "Alice New", &avatar, m1.Token)
 	if err != nil {
@@ -70,7 +67,6 @@ func TestPartyCapacityLimit(t *testing.T) {
 		}
 	}
 
-	// Joining beyond capacity must be rejected
 	_, err := p.Join("u_extra", "d_extra", "Extra", nil, "")
 	if err == nil {
 		t.Fatalf("Expected party_full error when joining past MaxMembers")
@@ -86,7 +82,6 @@ func TestQueueUpcoming25Limit(t *testing.T) {
 	ps.SetTrack(nil, current, 0, true, nil, nil)
 	ps.SetQueue(nil, []*Track{current}, 0)
 
-	// Add 20 tracks
 	var tracks []*Track
 	for i := 0; i < 20; i++ {
 		tracks = append(tracks, &Track{VideoId: fmt.Sprintf("track_%d", i), Title: fmt.Sprintf("Title %d", i)})
@@ -95,11 +90,10 @@ func TestQueueUpcoming25Limit(t *testing.T) {
 	if !ok {
 		t.Fatalf("Expected AddUpcoming to succeed for 20 tracks, failed: %s", reason)
 	}
-	if len(ps.Queue) != 21 { // 1 playing + 20 upcoming
+	if len(ps.Queue) != 21 {
 		t.Fatalf("Expected 21 tracks in queue, got %d", len(ps.Queue))
 	}
 
-	// Attempt to add 10 more (should only accept 5 up to limit of 25)
 	var more []*Track
 	for i := 20; i < 30; i++ {
 		more = append(more, &Track{VideoId: fmt.Sprintf("track_%d", i), Title: fmt.Sprintf("Title %d", i)})
@@ -108,12 +102,10 @@ func TestQueueUpcoming25Limit(t *testing.T) {
 	if !ok {
 		t.Fatalf("Expected partial addition to fill upcoming queue up to 25")
 	}
-	// Total queue must be 1 playing + 25 upcoming = 26
 	if len(ps.Queue) != 26 {
 		t.Fatalf("Expected 26 total tracks, got %d", len(ps.Queue))
 	}
 
-	// Attempting to add when full (25 upcoming) must return queue_full
 	extra := []*Track{{VideoId: "overflow", Title: "Overflow"}}
 	ok, reason = ps.AddUpcoming(nil, extra, false)
 	if ok {
@@ -133,7 +125,6 @@ func TestQueueRemoveAndClear(t *testing.T) {
 	ps.SetTrack(nil, current, 0, true, nil, nil)
 	ps.SetQueue(nil, []*Track{current, t1, t2}, 0)
 
-	// Remove t1
 	if !ps.RemoveUpcoming(nil, "t1") {
 		t.Fatalf("RemoveUpcoming failed for t1")
 	}
@@ -141,12 +132,10 @@ func TestQueueRemoveAndClear(t *testing.T) {
 		t.Fatalf("Expected queue length 2 after removal, got %d", len(ps.Queue))
 	}
 
-	// Cannot remove playing track
 	if ps.RemoveUpcoming(nil, "curr") {
 		t.Fatalf("RemoveUpcoming should not allow removing currently playing track")
 	}
 
-	// Clear upcoming
 	if !ps.ClearUpcoming(nil) {
 		t.Fatalf("ClearUpcoming failed")
 	}
@@ -170,7 +159,6 @@ func TestQueueStep(t *testing.T) {
 		t.Fatalf("Expected playing track t2 at index 1, got %v at index %d", ps.Track, ps.QueueIndex)
 	}
 
-	// Cannot step forward past end of queue
 	if ps.Step(nil, 1, &name) {
 		t.Fatalf("Expected Step forward past end to fail")
 	}
@@ -189,24 +177,20 @@ func TestQueueMoveUpcoming(t *testing.T) {
 	memberId := "mem-1"
 	origSeq := ps.QueueSeq
 
-	// 1. Move playing track (index 0) must fail
 	if ps.MoveUpcoming(&memberId, 0, 2, "") {
 		t.Fatalf("MoveUpcoming should not allow moving playing track at index 0")
 	}
 
-	// 2. Target index <= QueueIndex must fail
 	if ps.MoveUpcoming(&memberId, 2, 0, "") {
 		t.Fatalf("MoveUpcoming should not allow moving into playing position at index 0")
 	}
 
-	// 3. Move t1 (index 1) to index 3 (end)
 	if !ps.MoveUpcoming(&memberId, 1, 3, "") {
 		t.Fatalf("MoveUpcoming 1->3 failed")
 	}
 	if ps.QueueSeq != origSeq+1 {
 		t.Fatalf("Expected QueueSeq increment, got %d vs %d", ps.QueueSeq, origSeq+1)
 	}
-	// Expected order: t0 (playing), t2, t3, t1
 	expected := []string{"t0", "t2", "t3", "t1"}
 	for i, exp := range expected {
 		if ps.Queue[i].VideoId != exp {
@@ -214,11 +198,9 @@ func TestQueueMoveUpcoming(t *testing.T) {
 		}
 	}
 
-	// 4. Move t1 backward from index 3 to index 1
 	if !ps.MoveUpcoming(&memberId, 3, 1, "") {
 		t.Fatalf("MoveUpcoming 3->1 failed")
 	}
-	// Expected order restored: t0, t1, t2, t3
 	expectedRestored := []string{"t0", "t1", "t2", "t3"}
 	for i, exp := range expectedRestored {
 		if ps.Queue[i].VideoId != exp {
@@ -226,11 +208,9 @@ func TestQueueMoveUpcoming(t *testing.T) {
 		}
 	}
 
-	// 5. Move using videoId resolution (even if fromIdx is mismatched or 0)
 	if !ps.MoveUpcoming(&memberId, 0, 3, "t2") {
 		t.Fatalf("MoveUpcoming with videoId 't2' failed")
 	}
-	// t2 was at index 2, moved to index 3 -> t0, t1, t3, t2
 	expectedVideoId := []string{"t0", "t1", "t3", "t2"}
 	for i, exp := range expectedVideoId {
 		if ps.Queue[i].VideoId != exp {
@@ -238,17 +218,14 @@ func TestQueueMoveUpcoming(t *testing.T) {
 		}
 	}
 
-	// 6. Unknown videoId must fail
 	if ps.MoveUpcoming(&memberId, 1, 2, "unknown-id") {
 		t.Fatalf("MoveUpcoming with unknown videoId should fail")
 	}
 
-	// 7. Out of bounds index must fail
 	if ps.MoveUpcoming(&memberId, 1, 10, "") {
 		t.Fatalf("MoveUpcoming with out-of-bounds target index should fail")
 	}
 
-	// 8. Same fromIdx and toIdx should succeed as no-op
 	if !ps.MoveUpcoming(&memberId, 2, 2, "") {
 		t.Fatalf("MoveUpcoming no-op should succeed")
 	}
@@ -266,7 +243,6 @@ func TestQueueOperationsDoNotIncrementPlaybackSeq(t *testing.T) {
 
 	memberId := "mem-1"
 
-	// 1. SetQueue
 	ps.SetQueue(&memberId, []*Track{t0, t1, t2, t3}, 0)
 	if ps.Seq != playbackSeq {
 		t.Fatalf("SetQueue should not increment playback Seq, got %d vs %d", ps.Seq, playbackSeq)
@@ -275,7 +251,6 @@ func TestQueueOperationsDoNotIncrementPlaybackSeq(t *testing.T) {
 		t.Fatalf("SetQueue must increment QueueSeq")
 	}
 
-	// 2. MoveUpcoming
 	qSeq := ps.QueueSeq
 	if !ps.MoveUpcoming(&memberId, 1, 2, "") {
 		t.Fatalf("MoveUpcoming failed")
@@ -287,7 +262,6 @@ func TestQueueOperationsDoNotIncrementPlaybackSeq(t *testing.T) {
 		t.Fatalf("MoveUpcoming must increment QueueSeq")
 	}
 
-	// 3. AddUpcoming
 	t4 := &Track{VideoId: "t4", Title: "T4"}
 	qSeq = ps.QueueSeq
 	ok, _ := ps.AddUpcoming(&memberId, []*Track{t4}, false)
@@ -301,7 +275,6 @@ func TestQueueOperationsDoNotIncrementPlaybackSeq(t *testing.T) {
 		t.Fatalf("AddUpcoming must increment QueueSeq")
 	}
 
-	// 4. RemoveUpcoming
 	qSeq = ps.QueueSeq
 	if !ps.RemoveUpcoming(&memberId, "t4") {
 		t.Fatalf("RemoveUpcoming failed")
@@ -313,7 +286,6 @@ func TestQueueOperationsDoNotIncrementPlaybackSeq(t *testing.T) {
 		t.Fatalf("RemoveUpcoming must increment QueueSeq")
 	}
 
-	// 5. ClearUpcoming
 	qSeq = ps.QueueSeq
 	if !ps.ClearUpcoming(&memberId) {
 		t.Fatalf("ClearUpcoming failed")
@@ -325,7 +297,6 @@ func TestQueueOperationsDoNotIncrementPlaybackSeq(t *testing.T) {
 		t.Fatalf("ClearUpcoming must increment QueueSeq")
 	}
 
-	// 6. SetAutoplay
 	ps.SetAutoplay(&memberId, true)
 	if ps.Seq != playbackSeq {
 		t.Fatalf("SetAutoplay should not increment playback Seq, got %d vs %d", ps.Seq, playbackSeq)
@@ -343,7 +314,6 @@ func TestHostOnlyControlIsHostOnly(t *testing.T) {
 		t.Fatalf("listener join failed: %v", err)
 	}
 
-	// A listener who could turn this off would not be restricted by it.
 	if err := p.SetHostOnlyControl(listener, true); err == nil {
 		t.Fatalf("expected a listener to be refused")
 	} else if pe, ok := err.(*PartyError); !ok || pe.Code != "host_only" {
@@ -366,7 +336,6 @@ func TestMayControlFollowsTheSetting(t *testing.T) {
 	host, _ := p.Join("u1", "d1", "Host", nil, "")
 	listener, _ := p.Join("u2", "d2", "Listener", nil, "")
 
-	// Every party starts as the shared free-for-all this feature shipped as.
 	if !p.MayControl(listener) {
 		t.Errorf("an open party must let a listener control it")
 	}
@@ -397,8 +366,6 @@ func TestHostOnlyControlPassesToTheNewHost(t *testing.T) {
 		t.Fatalf("host was refused: %v", err)
 	}
 
-	// The host leaving promotes a survivor, who inherits the party's setting
-	// rather than being locked out of a party they now own.
 	p.Remove(host.MemberId)
 	if !listener.IsHost {
 		t.Fatalf("the remaining member was not promoted")
@@ -440,7 +407,6 @@ func TestQueueAddSkipsAutoplayAlreadyWaiting(t *testing.T) {
 		t.Fatalf("first batch refused: %s", reason)
 	}
 	seq := ps.QueueSeq
-	// The same station again, as a second supplier or a retry would send it.
 	if ok, reason := ps.AddUpcoming(nil, batch, false); !ok {
 		t.Fatalf("a batch that is already queued should succeed as a no-op, got %s", reason)
 	}
@@ -451,7 +417,6 @@ func TestQueueAddSkipsAutoplayAlreadyWaiting(t *testing.T) {
 		t.Fatalf("a no-op top-up should not bump the queue seq")
 	}
 
-	// A hand-queued duplicate is the listener's choice and is kept.
 	manual := []*Track{{VideoId: "a0"}}
 	if ok, _ := ps.AddUpcoming(nil, manual, false); !ok || len(ps.Queue) != 12 {
 		t.Fatalf("a manual duplicate should be queued, got len %d", len(ps.Queue))
@@ -463,24 +428,20 @@ func TestQueueIndexPrefersTheCopyAtTheNeedle(t *testing.T) {
 	x := &Track{VideoId: "x"}
 	a := &Track{VideoId: "a"}
 	b := &Track{VideoId: "b"}
-	// x has played before and is playing again: [x, a, x, b] with the second x current.
 	ps.SetTrack(nil, x, 0, true, nil, nil)
 	ps.SetQueue(nil, []*Track{x, a, x, b}, 2)
 	if ps.QueueIndex != 2 {
 		t.Fatalf("setQueue should keep the sender's index for the playing track, got %d", ps.QueueIndex)
 	}
 
-	// Moving on to b, with no index sent, lands on the slot after the needle.
 	ps.SetTrack(nil, b, 0, true, nil, nil)
 	if ps.QueueIndex != 3 {
 		t.Fatalf("expected b at 3, got %d", ps.QueueIndex)
 	}
-	// Going back to x lands on the copy just behind, not the first one.
 	ps.SetTrack(nil, x, 0, true, nil, nil)
 	if ps.QueueIndex != 2 {
 		t.Fatalf("expected x at 2, got %d", ps.QueueIndex)
 	}
-	// An index that names a different track is not trusted.
 	wrong := 0
 	ps.SetTrack(nil, b, 0, true, &wrong, nil)
 	if ps.QueueIndex != 3 {
@@ -493,11 +454,9 @@ func TestQueueRemoveAndMoveActOnTheUpcomingCopy(t *testing.T) {
 	x := &Track{VideoId: "x"}
 	a := &Track{VideoId: "a"}
 	b := &Track{VideoId: "b"}
-	// x has played and is queued again: [x, a, x, b] with a current.
 	ps.SetTrack(nil, a, 0, true, nil, nil)
 	ps.SetQueue(nil, []*Track{x, a, x, b}, 1)
 
-	// Moving x to the end takes the upcoming copy, not the one in history.
 	if !ps.MoveUpcoming(nil, 2, 3, "x") {
 		t.Fatalf("moving the upcoming x should succeed")
 	}
@@ -505,7 +464,6 @@ func TestQueueRemoveAndMoveActOnTheUpcomingCopy(t *testing.T) {
 		t.Fatalf("expected x,a,b,x after the move, got %s", got)
 	}
 
-	// Removing x drops the upcoming copy; the one already played stays put.
 	if !ps.RemoveUpcoming(nil, "x") {
 		t.Fatalf("removing the upcoming x should succeed")
 	}
@@ -513,12 +471,10 @@ func TestQueueRemoveAndMoveActOnTheUpcomingCopy(t *testing.T) {
 		t.Fatalf("expected x,a,b with a at 1, got %s at %d", got, ps.QueueIndex)
 	}
 
-	// Only the played copy is left, so there is nothing upcoming to remove.
 	if ps.RemoveUpcoming(nil, "x") {
 		t.Fatalf("a track that is only in history should not be removable")
 	}
 
-	// With two upcoming copies, dragging the second one moves that copy.
 	ps.SetQueue(nil, []*Track{a, x, b, x}, 0)
 	if !ps.MoveUpcoming(nil, 3, 1, "x") {
 		t.Fatalf("moving the second upcoming x should succeed")

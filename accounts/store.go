@@ -1,7 +1,3 @@
-// Package accounts is the Ciel account: who a user is (verified by an OAuth
-// provider), the sessions their devices hold, and the account-only data synced
-// between them. Music writes (likes, follows, library) stay with the music
-// service that owns them; this package never stores a second copy.
 package accounts
 
 import (
@@ -18,8 +14,6 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-// ErrNoSession covers an unknown, expired or revoked token alike: the client
-// treats all three the same way (sign in again), so they are not told apart.
 var ErrNoSession = errors.New("no session")
 
 type User struct {
@@ -34,8 +28,7 @@ type User struct {
 type IdentityUpdate struct {
 	Avatar         *string `json:"avatar"`
 	AppLockEnabled *bool   `json:"app_lock_enabled"`
-	// The name the person chose in the app; empty goes back to the provider's.
-	Name *string `json:"name"`
+	Name           *string `json:"name"`
 }
 
 type Session struct {
@@ -45,8 +38,6 @@ type Session struct {
 	ExpiresAt time.Time
 }
 
-// Store is the account persistence. SQLite is the one implementation; the
-// interface is where a hosted database would plug in.
 type Store interface {
 	UpsertUser(ctx context.Context, provider, subject, name, avatar string) (User, error)
 	CreateSession(ctx context.Context, userID, device string, ttl time.Duration) (token string, expires time.Time, err error)
@@ -96,20 +87,16 @@ CREATE TABLE IF NOT EXISTS account_identity (
 	custom_name TEXT
 );`
 
-// OpenSQLite opens (and creates) the account database at path.
 func OpenSQLite(path string) (Store, error) {
 	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)")
 	if err != nil {
 		return nil, err
 	}
-	// One writer at a time is all SQLite allows; a single connection keeps
-	// callers queueing in Go instead of failing with SQLITE_BUSY.
 	db.SetMaxOpenConns(1)
 	if _, err := db.Exec(schema); err != nil {
 		db.Close()
 		return nil, err
 	}
-	// Databases made before custom_name existed: CREATE TABLE IF NOT EXISTS leaves them as they were.
 	if _, err := db.Exec(`ALTER TABLE account_identity ADD COLUMN custom_name TEXT`); err != nil &&
 		!strings.Contains(err.Error(), "duplicate column") {
 		db.Close()
@@ -121,12 +108,11 @@ func OpenSQLite(path string) (Store, error) {
 func randomToken(n int) string {
 	b := make([]byte, n)
 	if _, err := rand.Read(b); err != nil {
-		panic(err) // crypto/rand never fails on supported platforms
+		panic(err)
 	}
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 
-// Only the hash is stored, so a leaked database holds no usable tokens.
 func hashToken(token string) string {
 	sum := sha256.Sum256([]byte(token))
 	return hex.EncodeToString(sum[:])
@@ -173,8 +159,6 @@ func (s *sqliteStore) UpdateIdentity(ctx context.Context, userID string, update 
 
 func (s *sqliteStore) CreateSession(ctx context.Context, userID, device string, ttl time.Duration) (string, time.Time, error) {
 	now := s.now()
-	// Expired rows from devices that never came back are dropped here rather
-	// than by a sweeper: sign-ins are rare enough that this stays cheap.
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at <= ?`, now.Unix()); err != nil {
 		return "", time.Time{}, err
 	}

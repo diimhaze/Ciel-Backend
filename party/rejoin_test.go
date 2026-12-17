@@ -4,8 +4,6 @@ import (
 	"testing"
 )
 
-// A device id identifies an install; it is derived from it and is not a secret,
-// so it must never be enough to take over a membership [SEC-11].
 func newTestParty(t *testing.T) *Party {
 	t.Helper()
 	store := NewPartyStore()
@@ -97,8 +95,6 @@ func TestRejoinWithValidTokenRestoresTheSameMember(t *testing.T) {
 	}
 }
 
-// A token proves one membership, not any membership: neither another member of
-// the same party nor the same device id in a different party can use it.
 func TestATokenCannotReclaimSomeoneElsesMembership(t *testing.T) {
 	p := newTestParty(t)
 	host, err := p.Join("u_host", "d_host", "Host", nil, "")
@@ -110,16 +106,13 @@ func TestATokenCannotReclaimSomeoneElsesMembership(t *testing.T) {
 		t.Fatalf("listener join: %v", err)
 	}
 
-	// The listener's token, presented for the host's device.
 	if _, err := p.Join("u_listener", "d_host", "Listener", nil, listener.Token); err == nil {
 		t.Fatalf("another member's token reclaimed the host membership")
 	}
-	// The host's token, presented for the listener's device.
 	if _, err := p.Join("u_host", "d_listener", "Host", nil, host.Token); err == nil {
 		t.Fatalf("the host's token reclaimed the listener membership")
 	}
 
-	// A token minted in a different party.
 	other := newTestParty(t)
 	otherHost, err := other.Join("u_host", "d_other", "Host", nil, "")
 	if err != nil {
@@ -148,8 +141,6 @@ func TestANewDeviceStillJoinsWithoutAToken(t *testing.T) {
 	}
 }
 
-// Leaving removes the membership, so its token is gone with it: the same device
-// rejoining afterwards is a new member, not a resumption.
 func TestLeavingInvalidatesTheOldToken(t *testing.T) {
 	p := newTestParty(t)
 	host, err := p.Join("u_host", "d_host", "Host", nil, "")
@@ -183,8 +174,6 @@ func TestLeavingInvalidatesTheOldToken(t *testing.T) {
 	}
 }
 
-// Two devices racing to claim the same membership: the one with the credential
-// wins, the one without is refused, and the party is untouched either way.
 func TestConcurrentRejoinKeepsOneMembershipAndOneHost(t *testing.T) {
 	p := newTestParty(t)
 	host, err := p.Join("u_host", "d_host", "Host", nil, "")
@@ -192,8 +181,6 @@ func TestConcurrentRejoinKeepsOneMembershipAndOneHost(t *testing.T) {
 		t.Fatalf("host join: %v", err)
 	}
 
-	// Production serialises joins with the party lock, so a rejoin race is a
-	// race for the lock, not a race on the map.
 	done := make(chan error, 8)
 	for i := 0; i < 4; i++ {
 		go func() {

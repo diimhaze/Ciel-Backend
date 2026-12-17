@@ -1,17 +1,3 @@
-"""
-Drives a real party over the wire, the way two phones would.
-
-Written to answer one question that reading could not: which of the ways an
-AutoPlay top-up can be refused actually happen against the running server. The
-app sends `queueAdd` and never looks at the answer -- an `error` frame only
-lands in a log line -- so every refusal here is a silent "AutoPlay did nothing"
-on somebody's phone.
-
-Usage: python jam_probe.py [server]   (default: the LISTEN_TOGETHER_SERVER in
-local.properties). Creates real parties on it; the server sweeps them once
-everybody disconnects.
-"""
-
 import asyncio
 import json
 import sys
@@ -53,7 +39,6 @@ def track(n, from_autoplay=False):
 
 
 class Member:
-    """One phone: its socket, and whatever the server has told it so far."""
 
     def __init__(self, code, token, you, base):
         self.code = code
@@ -136,10 +121,7 @@ def upcoming_of(queue, index):
     return max(len(items) - 1 - index, 0)
 
 
-# ---------------------------------------------------------------- the probes --
-
 async def probe_normal(base, report):
-    """The happy path, so a failure below means something other than the setup."""
     host = await make_party(base)
     try:
         await host.control(
@@ -156,11 +138,6 @@ async def probe_normal(base, report):
 
 
 async def probe_queue_index_lost(base, report):
-    """
-    A queue whose current track is not in it -- what the app publishes whenever
-    the playing item is a device file, since those are stripped from the list
-    but the index is still looked up in the stripped copy.
-    """
     host = await make_party(base)
     try:
         await host.control("setQueue", queue=[track(i) for i in range(20)], queueIndex=-1)
@@ -174,7 +151,6 @@ async def probe_queue_index_lost(base, report):
 
 
 async def probe_full_queue(base, report):
-    """A long queue the listener chose: does AutoPlay get any of the slots?"""
     host = await make_party(base)
     try:
         await host.control("setQueue", queue=[track(i) for i in range(26)], queueIndex=0)
@@ -187,19 +163,12 @@ async def probe_full_queue(base, report):
 
 
 async def probe_listener_supplier(base, report):
-    """
-    The host has gone but the party plays on: the next member by id becomes the
-    AutoPlay supplier. In a host-only party, can it actually supply?
-    """
     host = await make_party(base)
     guest = None
     try:
         guest = await join(base, host.code, "Listener")
         await host.control("setQueue", queue=[track(i) for i in range(3)], queueIndex=0)
         await host.control("setHostOnlyControl", enabled=True)
-        # The host's phone drops off -- backgrounded, tunnel, screen off long
-        # enough for the socket to go. It is still a member; it is just not
-        # connected, which is what hands AutoPlay to the next member by id.
         await host.ws.close()
         await asyncio.sleep(1.5)
         members = await guest.members()
@@ -214,10 +183,6 @@ async def probe_listener_supplier(base, report):
 
 
 async def probe_autoplay_flag_on_join(base, report):
-    """
-    AutoPlay is party-wide. A joiner sends its own preference on the way in --
-    does joining with it off turn it off for everybody?
-    """
     body = post(f"{base}/api/parties", {**identity("Host"), "autoplayEnabled": True})
     host = Member(body["code"], body["token"], body["you"], base)
     await host.connect()
@@ -259,9 +224,8 @@ async def main():
     ):
         try:
             await probe(base, report)
-        except Exception as exc:  # a probe that cannot run says so rather than hiding
+        except Exception as exc:
             report(probe.__name__, False, f"probe itself failed: {exc!r}")
-        # The server allows two party creations a minute per IP.
         await asyncio.sleep(31)
 
     print("\n--- summary ---")

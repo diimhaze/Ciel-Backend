@@ -11,10 +11,6 @@ import (
 	"github.com/gorilla/websocket"
 )
 
-// SEC-13: a broadcast waits for every target write, each capped by the 5 s
-// write deadline in SafeConn. That delay is only a defect if it reaches parties
-// the slow client is not in, if it grows without bound, or if it makes the
-// heartbeat loop fall behind. This measures all three.
 func TestSlowClientDoesNotDelayOtherParties(t *testing.T) {
 	upgrader := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
 	serverConns := make(chan *websocket.Conn, 4)
@@ -37,13 +33,10 @@ func TestSlowClientDoesNotDelayOtherParties(t *testing.T) {
 		return c
 	}
 
-	// The slow client: it completes the handshake and then never reads again, so
-	// its socket buffers fill and server writes stall.
 	slowClient := dial()
 	defer slowClient.Close()
 	slowServer := <-serverConns
 
-	// A healthy client in a different party, drained continuously.
 	fastClient := dial()
 	defer fastClient.Close()
 	fastServer := <-serverConns
@@ -76,7 +69,6 @@ func TestSlowClientDoesNotDelayOtherParties(t *testing.T) {
 		slowDone <- time.Since(start)
 	}()
 
-	// Give the slow write time to actually block on a full socket buffer.
 	time.Sleep(200 * time.Millisecond)
 
 	start := time.Now()
@@ -101,8 +93,6 @@ func TestSlowClientDoesNotDelayOtherParties(t *testing.T) {
 	}
 }
 
-// The same party: a blocked member must not stop the others from being written
-// to, because Broadcast writes to every target concurrently.
 func TestSlowClientDoesNotStopItsOwnParty(t *testing.T) {
 	upgrader := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
 	serverConns := make(chan *websocket.Conn, 4)

@@ -1,16 +1,3 @@
-# Render blueprint for Ciel Listen Together (Go backend)
-#
-# Deploy this service manually on Render Dashboard (Recommended):
-# - New -> Web Service, connect repo
-# - Root Directory: server
-# - Runtime: Go
-# - Build Command: go build -o server .
-# - Start Command: ./server
-# - Health Check Path: /healthz
-# - Plan: Free
-# - Region: Singapore (or closest to you)
-# - Instances: 1 (Parties live in memory, so keep to 1 instance)
-
 services:
   - type: web
     name: ciel-listen-together
@@ -35,20 +22,10 @@ services:
         value: "2"
       - key: JAM_CONNECTION_IDLE_MS
         value: "900000"
-      # Render terminates TLS and supplies the real client IP in X-Forwarded-For.
       - key: JAM_TRUST_PROXY
         value: "true"
-      # Set to the public https origin (e.g. https://party.example.com) when a
-      # proxy in front of Render may not carry X-Forwarded-Proto through;
-      # invite deep links then use it verbatim.
       - key: JAM_PUBLIC_ORIGIN
         sync: false
-      # Ciel accounts (server/accounts). Off until CIEL_ACCOUNTS_DB points at a
-      # SQLite file on a persistent disk: Render's free plan has no persistent
-      # disk, so accounts need a paid instance with a disk (e.g. /var/data/ciel.db)
-      # or the database is lost on every deploy. Secrets are set in the
-      # dashboard only. Each provider's console must list
-      # <public origin>/api/auth/<google|discord>/callback as a redirect URI.
       - key: CIEL_ACCOUNTS_DB
         sync: false
       - key: GOOGLE_CLIENT_ID

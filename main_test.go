@@ -20,7 +20,6 @@ import (
 )
 
 func setupTestServer() *httptest.Server {
-	// Each test server starts with its own party-creation allowance.
 	createLimiter = newIPRateLimiter(time.Minute, config.CreateRatePerMinute, config.RateLimitMaxEntries)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", handleRoot)
@@ -43,7 +42,6 @@ func TestRESTEndpoints(t *testing.T) {
 	ts := setupTestServer()
 	defer ts.Close()
 
-	// 1. Health check
 	res, err := http.Get(ts.URL + "/healthz")
 	if err != nil || res.StatusCode != http.StatusOK {
 		t.Fatalf("GET /healthz failed: status %v, err %v", res.StatusCode, err)
@@ -54,7 +52,6 @@ func TestRESTEndpoints(t *testing.T) {
 		t.Fatalf("Expected ok: true in healthz")
 	}
 
-	// 1b. Non-existent subpaths must return 404, not root 200
 	resBogusHealth, err := http.Get(ts.URL + "/1324/healthz")
 	if err != nil || resBogusHealth.StatusCode != http.StatusNotFound {
 		t.Fatalf("Expected 404 for /1324/healthz, got %v, err %v", resBogusHealth.StatusCode, err)
@@ -64,7 +61,6 @@ func TestRESTEndpoints(t *testing.T) {
 		t.Fatalf("Expected 404 for /1324, got %v, err %v", resBogusPath.StatusCode, err)
 	}
 
-	// 2. Server time
 	resTime, err := http.Get(ts.URL + "/api/time")
 	if err != nil || resTime.StatusCode != http.StatusOK {
 		t.Fatalf("GET /api/time failed: status %v, err %v", resTime.StatusCode, err)
@@ -75,7 +71,6 @@ func TestRESTEndpoints(t *testing.T) {
 		t.Fatalf("Expected numeric serverMs")
 	}
 
-	// 3. Create Party
 	createBody := map[string]string{
 		"userId":      "u_alice",
 		"deviceId":    "d_alice",
@@ -95,7 +90,6 @@ func TestRESTEndpoints(t *testing.T) {
 		t.Fatalf("Expected code and token in response")
 	}
 
-	// 4. Join Party
 	joinBody := map[string]string{
 		"userId":      "u_bob",
 		"deviceId":    "d_bob",
@@ -107,7 +101,6 @@ func TestRESTEndpoints(t *testing.T) {
 		t.Fatalf("POST /api/parties/%s/join failed: status %v", code, joinRes.StatusCode)
 	}
 
-	// 5. Get Party with token
 	req, _ := http.NewRequest("GET", fmt.Sprintf("%s/api/parties/%s", ts.URL, code), nil)
 	req.Header.Set("Authorization", "Bearer "+token)
 	getRes, err := http.DefaultClient.Do(req)
@@ -115,7 +108,6 @@ func TestRESTEndpoints(t *testing.T) {
 		t.Fatalf("GET /api/parties/%s failed with token: status %v", code, getRes.StatusCode)
 	}
 
-	// 6. Get Party without token should be 401
 	unauthReq, _ := http.NewRequest("GET", fmt.Sprintf("%s/api/parties/%s", ts.URL, code), nil)
 	unauthRes, err := http.DefaultClient.Do(unauthReq)
 	if err != nil || unauthRes.StatusCode != http.StatusUnauthorized {
@@ -127,7 +119,6 @@ func TestWebSocketFlow(t *testing.T) {
 	ts := setupTestServer()
 	defer ts.Close()
 
-	// Create Party
 	createBody := map[string]string{
 		"userId":      "u1",
 		"deviceId":    "d1",
@@ -140,7 +131,6 @@ func TestWebSocketFlow(t *testing.T) {
 	code := pResp["code"].(string)
 	token := pResp["token"].(string)
 
-	// Connect WebSocket
 	u, _ := url.Parse(ts.URL)
 	u.Scheme = "ws"
 	u.Path = fmt.Sprintf("/ws/parties/%s", code)
@@ -152,7 +142,6 @@ func TestWebSocketFlow(t *testing.T) {
 	}
 	defer ws.Close()
 
-	// 1. Should receive welcome frame
 	var welcome map[string]interface{}
 	_ = ws.SetReadDeadline(time.Now().Add(2 * time.Second))
 	if err := ws.ReadJSON(&welcome); err != nil {
@@ -162,7 +151,6 @@ func TestWebSocketFlow(t *testing.T) {
 		t.Fatalf("Expected welcome frame, got: %v", welcome["type"])
 	}
 
-	// 2. May receive members frame from broadcast
 	_ = ws.SetReadDeadline(time.Now().Add(500 * time.Millisecond))
 	var nextFrame map[string]interface{}
 	if err := ws.ReadJSON(&nextFrame); err == nil {
@@ -171,7 +159,6 @@ func TestWebSocketFlow(t *testing.T) {
 		}
 	}
 
-	// 3. Send Ping, expect Pong
 	ping := map[string]interface{}{
 		"type":     protocol.FramePing,
 		"clientMs": 123456789,
@@ -194,7 +181,6 @@ func TestWebSocketFlow(t *testing.T) {
 		t.Errorf("Expected pong clientMs to match, got %v", pong["clientMs"])
 	}
 
-	// 4. Send queueAdd control
 	addControl := map[string]interface{}{
 		"type":   protocol.FrameControl,
 		"action": protocol.ActionQueueAdd,
@@ -208,7 +194,6 @@ func TestWebSocketFlow(t *testing.T) {
 		t.Fatalf("Failed to send queueAdd: %v", err)
 	}
 
-	// Read until queue frame or state frame received
 	var receivedQueue bool
 	for i := 0; i < 5; i++ {
 		_ = ws.SetReadDeadline(time.Now().Add(2 * time.Second))
@@ -252,7 +237,6 @@ func TestRateLimiterFreesExpiredEntriesWhenFull(t *testing.T) {
 	if limiter.Allow("203.0.113.21") {
 		t.Fatal("expected a second IP to be refused while the table is full")
 	}
-	// Age the only entry past the window; a full table must sweep it to make room.
 	entry := limiter.entries["203.0.113.20"]
 	entry.started = entry.started.Add(-2 * time.Minute)
 	limiter.entries["203.0.113.20"] = entry
@@ -310,7 +294,6 @@ func TestPresence(t *testing.T) {
 		t.Fatalf("expected intervalSec %d, got %v", config.PresenceIntervalSec, reply)
 	}
 	postPresence(t, ts, `{"id":"`+pc+`","platform":"pc","open":true}`, "")
-	// The same install pinging again is still one install.
 	postPresence(t, ts, `{"id":"`+phone+`","platform":"android","open":true}`, "")
 
 	presenceTracker.Sweep(clock.NowMs())
@@ -324,7 +307,6 @@ func TestPresence(t *testing.T) {
 		t.Fatalf("got %+v, want the closed pc gone", got)
 	}
 
-	// The web player counts as its own platform, from its allowed origin only.
 	const web = "5a6b7c8d-1e2f-4a3b-9c4d-0e1f2a3b4c5d"
 	const webOrigin = "https://web.example.test"
 	prev := config.AllowedOrigins
@@ -402,13 +384,11 @@ func TestLiveBadge(t *testing.T) {
 	if err != nil || res.StatusCode != http.StatusOK {
 		t.Fatalf("GET badge failed: status %v, err %v", res.StatusCode, err)
 	}
-	// GitHub's camo proxy only refetches when the origin says not to cache.
 	if got := res.Header.Get("Cache-Control"); !strings.Contains(got, "no-cache") {
 		t.Fatalf("badge must not be cached, got Cache-Control %q", got)
 	}
 	var body bytes.Buffer
 	_, _ = body.ReadFrom(res.Body)
-	// shields.io's own render of "LISTENING NOW: 1", so the badge looks unchanged.
 	want := `<svg xmlns="http://www.w3.org/2000/svg" width="156.5" height="28" role="img" aria-label="LISTENING NOW: 1"><title>LISTENING NOW: 1</title><g shape-rendering="crispEdges"><rect width="124.25" height="28" fill="#0d1117"/><rect x="124.25" width="32.25" height="28" fill="#fb4f67"/></g><g fill="#fff" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" text-rendering="geometricPrecision" font-size="100"><text transform="scale(.1)" x="621.25" y="175" textLength="1002.5">LISTENING NOW</text><text transform="scale(.1)" x="1403.75" y="175" textLength="82.5" font-weight="bold">1</text></g></svg>`
 	if body.String() != want {
 		t.Fatalf("badge svg differs from shields:\n got %s\nwant %s", body.String(), want)
@@ -419,7 +399,6 @@ func TestRequestOrigin(t *testing.T) {
 	r := httptest.NewRequest("GET", "http://example.com/invite/ABC123", nil)
 	r.Header.Set("X-Forwarded-Proto", "https")
 
-	// Without JAM_TRUST_PROXY the forwarded proto is ignored.
 	if got := requestOrigin(r); got != "http://example.com" {
 		t.Errorf("Expected http://example.com, got %s", got)
 	}
@@ -430,14 +409,12 @@ func TestRequestOrigin(t *testing.T) {
 		t.Errorf("Expected https://example.com, got %s", got)
 	}
 
-	// An explicit public origin wins over request headers.
 	config.PublicOrigin = "https://party.example.com"
 	t.Cleanup(func() { config.PublicOrigin = "" })
 	if got := requestOrigin(r); got != "https://party.example.com" {
 		t.Errorf("Expected https://party.example.com, got %s", got)
 	}
 
-	// When unset it falls back to inference.
 	config.PublicOrigin = ""
 	if got := requestOrigin(r); got != "https://example.com" {
 		t.Errorf("Expected fallback to https://example.com, got %s", got)
@@ -476,7 +453,6 @@ func TestInviteLanding(t *testing.T) {
 	ts := setupTestServer()
 	defer ts.Close()
 
-	// 1. Non-existent party
 	res, err := http.Get(ts.URL + "/invite/ZZZZZZ")
 	if err != nil {
 		t.Fatalf("GET /invite/ZZZZZZ failed: %v", err)
@@ -485,14 +461,12 @@ func TestInviteLanding(t *testing.T) {
 		t.Errorf("Expected 404 for non-existent party, got %d", res.StatusCode)
 	}
 
-	// 2. Create an active party directly in store
 	p, err := store.Create()
 	if err != nil {
 		t.Fatalf("Party creation failed: %v", err)
 	}
 	code := p.Code
 
-	// 3. Active party landing page
 	resActive, err := http.Get(ts.URL + "/invite/" + code)
 	if err != nil {
 		t.Fatalf("GET /invite/%s failed: %v", code, err)
@@ -513,8 +487,6 @@ func TestInviteLanding(t *testing.T) {
 	}
 }
 
-// A browser offers the token as a subprotocol (it cannot set Authorization on
-// a WebSocket). The server answers with the protocol name alone, never the token.
 func TestWebSocketTokenAsSubprotocol(t *testing.T) {
 	ts := setupTestServer()
 	defer ts.Close()
@@ -595,7 +567,6 @@ func TestLeavingEndsTheSocketsControl(t *testing.T) {
 
 	post("/api/parties/"+code+"/leave", guestToken, map[string]string{})
 
-	// The server says goodbye and then closes the socket itself.
 	sawBye := false
 	for {
 		_ = ws.SetReadDeadline(time.Now().Add(2 * time.Second))
@@ -614,7 +585,6 @@ func TestLeavingEndsTheSocketsControl(t *testing.T) {
 		t.Fatalf("expected a bye frame before the socket closed")
 	}
 
-	// A frame from that member, already read before the close, changes nothing.
 	p.Lock()
 	seqBefore := p.Playback.Seq
 	p.Unlock()

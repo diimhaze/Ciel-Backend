@@ -8,8 +8,6 @@ import (
 	"time"
 )
 
-// SEC-13: the heartbeat fan-out and its scheduling, driven deterministically
-// instead of waiting for the production interval.
 func TestHeartbeatFanOutDoesNotWaitForAStalledParty(t *testing.T) {
 	release := make(chan struct{})
 	otherPartyWritten := make(chan time.Time, 1)
@@ -18,7 +16,7 @@ func TestHeartbeatFanOutDoesNotWaitForAStalledParty(t *testing.T) {
 	go heartbeatFanOut([]string{"AAAAAA", "BBBBBB"}, func(code string) {
 		switch code {
 		case "AAAAAA":
-			<-release // a socket waiting out its write deadline
+			<-release
 		case "BBBBBB":
 			otherPartyWritten <- time.Now()
 		}
@@ -74,8 +72,6 @@ func TestHeartbeatFanOutTerminatesAndDoesNotAccumulate(t *testing.T) {
 	if got := atomic.LoadInt32(&hits); got != 50 {
 		t.Fatalf("beat %d parties, want 50", got)
 	}
-	// Every fan-out goroutine has called Done by the time the call returns, so
-	// the count must come back down; allow for runtime noise from other tests.
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
 		if runtime.NumGoroutine() <= before+2 {

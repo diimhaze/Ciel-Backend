@@ -16,7 +16,6 @@ import (
 	"time"
 )
 
-// fakeProvider answers the token and userinfo calls the way Google and Discord do.
 func fakeProvider(t *testing.T, subject string) *httptest.Server {
 	t.Helper()
 	mux := http.NewServeMux()
@@ -101,7 +100,6 @@ func challengeOf(verifier string) string {
 
 const verifier = "a-verifier-that-is-long-enough-for-pkce-0123456789"
 
-// signIn runs the browser half of the flow and returns the one-time code.
 func (h *harness) signIn(redirect string) string {
 	h.t.Helper()
 	q := url.Values{"redirect_uri": {redirect}, "state": {"client-state"}, "code_challenge": {challengeOf(verifier)}, "code_challenge_method": {"S256"}}
@@ -148,7 +146,6 @@ func TestSignInWithPKCEIssuesASessionTheServerHonours(t *testing.T) {
 	if resp := h.get("/api/me", sess.Token); resp.StatusCode != http.StatusOK {
 		t.Fatalf("me: %d", resp.StatusCode)
 	}
-	// The same person signing in again is the same account.
 	code = h.signIn("http://127.0.0.1:53682/cb")
 	_, again, _ := h.token(`{"code":"` + code + `","code_verifier":"` + verifier + `"}`)
 	if again.User.ID != sess.User.ID {
@@ -162,7 +159,6 @@ func TestCodeNeedsItsVerifierAndIsSingleUse(t *testing.T) {
 	if status, _, e := h.token(`{"code":"` + code + `","code_verifier":"wrong"}`); status != http.StatusBadRequest || e != "invalid_grant" {
 		t.Fatalf("wrong verifier: %d %s", status, e)
 	}
-	// A failed attempt burns the code, so it can't then be guessed at.
 	if status, _, _ := h.token(`{"code":"` + code + `","code_verifier":"` + verifier + `"}`); status != http.StatusBadRequest {
 		t.Fatalf("reused code: %d", status)
 	}
@@ -190,7 +186,6 @@ func TestStartRefusesRedirectsOutsideTheAllowList(t *testing.T) {
 			t.Errorf("%q refused", redirect)
 		}
 	}
-	// PKCE is required, and only S256.
 	q := url.Values{"redirect_uri": {"ciel://auth/callback"}, "code_challenge": {challengeOf(verifier)}, "code_challenge_method": {"plain"}}
 	if resp := h.get("/api/auth/google/start?"+q.Encode(), ""); resp.StatusCode != http.StatusBadRequest {
 		t.Errorf("plain PKCE accepted: %d", resp.StatusCode)
@@ -217,7 +212,6 @@ func TestEveryAccountRouteRefusesWithoutALiveSession(t *testing.T) {
 	check("guest", "")
 	check("forged", "not-a-token")
 
-	// Expiry.
 	h.now = h.now.Add(SessionTTL)
 	check("expired", sess.Token)
 }

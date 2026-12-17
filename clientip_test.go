@@ -8,8 +8,6 @@ import (
 	"app.ciel.haze/backend/config"
 )
 
-// A forwarded chain is append-only, so only the last entry was written by the
-// proxy we trust. Everything before it came from the client [SEC-12].
 func TestForwardedClientIPTakesTheProxyAppendedHop(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -36,8 +34,6 @@ func TestForwardedClientIPTakesTheProxyAppendedHop(t *testing.T) {
 	}
 }
 
-// With the proxy trusted, a request carrying a forged chain is attributed to
-// the hop the proxy appended, not to the address the client chose.
 func TestClientIPIgnoresAForgeableFirstHop(t *testing.T) {
 	previous := config.TrustProxy
 	config.TrustProxy = true
@@ -52,7 +48,6 @@ func TestClientIPIgnoresAForgeableFirstHop(t *testing.T) {
 	}
 }
 
-// An unusable header must not be trusted at all: the socket address wins.
 func TestClientIPFallsBackToTheSocketOnGarbage(t *testing.T) {
 	previous := config.TrustProxy
 	config.TrustProxy = true
@@ -67,8 +62,6 @@ func TestClientIPFallsBackToTheSocketOnGarbage(t *testing.T) {
 	}
 }
 
-// With no proxy configured the header is ignored entirely, which is what stops
-// a direct client from evading a per-IP limit by setting it.
 func TestClientIPIgnoresTheHeaderWhenNoProxyIsTrusted(t *testing.T) {
 	previous := config.TrustProxy
 	config.TrustProxy = false

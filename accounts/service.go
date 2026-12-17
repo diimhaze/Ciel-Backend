@@ -34,13 +34,10 @@ const (
 	avatarPrefix   = "data:image/jpeg;base64,"
 )
 
-// Provider is one OAuth 2.0 sign-in service. The server holds the client
-// secret (environment only), so the code exchange never happens on a device.
 type Provider struct {
 	Name, AuthURL, TokenURL, UserURL, Scope, ClientID, ClientSecret string
-	// Extra query parameters on the authorization URL.
-	AuthParams url.Values
-	parse      func(map[string]any) (subject, name, avatar string)
+	AuthParams                                                      url.Values
+	parse                                                           func(map[string]any) (subject, name, avatar string)
 }
 
 func GoogleProvider(clientID, secret string) *Provider {
@@ -98,17 +95,10 @@ type deviceLogin struct {
 	expires  time.Time
 }
 
-// Service runs the sign-in flows and the account routes.
-//
-// shortcut: pending logins, one-time codes and device codes live in this
-// process's memory, which is right for the single instance render.yaml runs;
-// move them into the Store before running more than one instance.
 type Service struct {
-	Store     Store
-	Providers map[string]*Provider
-	// Origin returns the server's public origin for building callback URLs.
-	Origin func(*http.Request) string
-	// AllowedWebOrigin says whether a web app at this origin may receive codes.
+	Store            Store
+	Providers        map[string]*Provider
+	Origin           func(*http.Request) string
 	AllowedWebOrigin func(string) bool
 	HTTP             *http.Client
 	Now              func() time.Time
@@ -134,8 +124,6 @@ func (s *Service) client() *http.Client {
 	return &http.Client{Timeout: 10 * time.Second}
 }
 
-// Register adds the account routes to mux. Callers wrap the start and device
-// routes in their own rate limiting.
 func (s *Service) Register(mux *http.ServeMux, limit func(http.HandlerFunc) http.HandlerFunc) {
 	s.logins = map[string]pendingLogin{}
 	s.codes = map[string]issuedCode{}
@@ -156,9 +144,6 @@ func (s *Service) Register(mux *http.ServeMux, limit func(http.HandlerFunc) http
 	mux.HandleFunc("PUT /api/me/profile", s.authed(s.handlePutProfile))
 }
 
-// AllowedRedirect is where a one-time code may be sent: the apps' own scheme,
-// a loopback port (desktop, RFC 8252), the extension's identity URL, or a web
-// app origin the server allows. PKCE keeps a code sent elsewhere useless.
 func (s *Service) AllowedRedirect(raw string) bool {
 	u, err := url.Parse(raw)
 	if err != nil || u.User != nil || u.Fragment != "" {
@@ -198,7 +183,6 @@ func (s *Service) handleProviders(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"providers": names})
 }
 
-// put stores v under a fresh key, refusing once maxPending live entries exist.
 func put[V any](m map[string]V, v V, expired func(V) bool) (string, bool) {
 	if len(m) >= maxPending {
 		for k, old := range m {
@@ -319,9 +303,6 @@ func withQuery(raw string, v url.Values) string {
 	return u.String()
 }
 
-// exchange trades the provider's code for its access token, then asks the
-// provider who that is. The answer comes straight from the provider over TLS,
-// so there is no token signature to verify here.
 func (s *Service) exchange(ctx context.Context, p *Provider, code, redirect string) (User, error) {
 	form := url.Values{
 		"grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {redirect},
@@ -396,7 +377,7 @@ func (s *Service) handleToken(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case req.Code != "":
 		c, ok := s.codes[req.Code]
-		delete(s.codes, req.Code) // single use, even when the verifier is wrong
+		delete(s.codes, req.Code)
 		sum := sha256.Sum256([]byte(req.CodeVerifier))
 		challenge := base64.RawURLEncoding.EncodeToString(sum[:])
 		if !ok || now.After(c.expires) || subtle.ConstantTimeCompare([]byte(challenge), []byte(c.challenge)) != 1 {
@@ -439,7 +420,6 @@ func (s *Service) handleToken(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, sessionResponse{Token: token, ExpiresAt: expires.UnixMilli(), User: user})
 }
 
-// User codes avoid letters and digits that read alike on a TV across a room.
 const userCodeAlphabet = "BCDFGHJKLMNPQRSTVWXZ"
 
 func newUserCode() string {
@@ -506,7 +486,6 @@ func (s *Service) handleDeviceVerify(w http.ResponseWriter, r *http.Request) {
 	writeHTML(w, http.StatusOK, "<p>Sign in to Ciel on the TV showing code <b>"+html.EscapeString(code)+"</b>.</p>"+links.String())
 }
 
-// userCode accepts a code as typed: any case, with the space or dash the TV shows.
 func userCode(s string) string {
 	return strings.ToUpper(strings.NewReplacer(" ", "", "-", "").Replace(strings.TrimSpace(s)))
 }
@@ -531,8 +510,6 @@ func bearer(r *http.Request) string {
 	return ""
 }
 
-// authed is the server-side gate: every account route runs only with a live
-// session, whatever the client's UI showed.
 func (s *Service) authed(h func(http.ResponseWriter, *http.Request, Session)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		sess, err := s.Store.Session(r.Context(), bearer(r))
@@ -581,7 +558,6 @@ func (s *Service) handlePutIdentity(w http.ResponseWriter, r *http.Request, sess
 	writeJSON(w, http.StatusOK, map[string]any{"user": user})
 }
 
-// The app caps names at 40; the party server keeps 80.
 const maxNameRunes = 80
 
 func validAvatar(avatar string) bool {
@@ -645,9 +621,6 @@ func (s *Service) handleGetProfile(w http.ResponseWriter, r *http.Request, sess 
 	_, _ = w.Write(data)
 }
 
-// The profile is the customization JSON the apps sync. The server keeps it
-// opaque beyond checking it is one JSON object under the size cap; the apps
-// validate (and clamp) what they read back.
 func (s *Service) handlePutProfile(w http.ResponseWriter, r *http.Request, sess Session) {
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxProfileSize))
 	if err != nil {
