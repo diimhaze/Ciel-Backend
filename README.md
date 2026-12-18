@@ -2,6 +2,12 @@
 
 The Go service provides Listen Together, accounts, device codes, presence, and an optional Canvas API. The live Canvas API is served by the Cloudflare gateway in `edge/`.
 
+## Ciel add-ons
+
+Music add-ons and their device-pairing service run as separate Cloudflare Workers in [ciel-addon](https://github.com/diimhaze/ciel-addon). The repository contains the [catalog](https://github.com/diimhaze/ciel-addon/blob/main/catalog/addons.json), deployment tools, client integration patches, and provider configuration instructions. The Go service does not need provider credentials.
+
+Android and Desktop pair through `https://addon-auth.ciel.party`. Audio Workers verify host-bound proofs and expose `/manifest.json`, `/search`, and `/stream/{id}`. FLAClo also provides a private service entrypoint used by the fallback integrations. Self-hosted libraries require their own server configuration. See the add-on repository for deployment order and live verification commands.
+
 ## Development
 
 Run `go build ./...`, `go vet ./...`, and `go test ./...` with the Go version in `go.mod`.
